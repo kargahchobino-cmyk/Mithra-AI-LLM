@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+checkpoints/model.pt
+checkpoints/tokenizer.json
+checkpoints/config.json

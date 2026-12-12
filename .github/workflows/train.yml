@@ -1,0 +1,146 @@
+name: Train
+
+# Trains Mithra on GitHub-hosted runners (4 vCPU / 16 GB, vs 2 vCPU / 4 GB
+# locally) and publishes the checkpoint as a GitHub Release asset so anyone can
+# download a working model without training it themselves.
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: Training steps
+        default: "4000"
+        required: true
+      batch_size:
+        description: Batch size
+        default: "32"
+        required: true
+  schedule:
+    - cron: "0 3 * * 1" # weekly, Mondays 03:00 UTC
+  push:
+    branches: [main]
+    paths:
+      - "mithra/**"
+      - "train.py"
+      - "data/**"
+      - ".github/workflows/train.yml"
+
+concurrency:
+  group: train
+  cancel-in-progress: false
+
+permissions:
+  contents: write # needed to create the release that holds the checkpoint
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    env:
+      # Runners have 4 vCPU. PyTorch wants the *physical* core count.
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      # Deterministic-ish, reproducible-ish runs.
+      PYTHONHASHSEED: "0"
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Show runner capacity
+        run: |
+          echo "vCPU: $(nproc)"
+          free -h
+          df -h /
+
+      - name: Install CPU-only torch
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.4.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install numpy flask
+
+      # Stop training early and loudly if the model is broken.
+      - name: Unit tests
+        run: |
+          pip install pytest
+          pytest -q tests
+
+      - name: Cache tokenizer
+        uses: actions/cache@v4
+        with:
+          path: checkpoints/tokenizer.json
+          key: tokenizer-${{ hashFiles('data/input.txt', 'mithra/tokenizer.py') }}
+
+      - name: Train
+        env:
+          STEPS: ${{ github.event.inputs.steps || '4000' }}
+          BATCH_SIZE: ${{ github.event.inputs.batch_size || '32' }}
+        run: |
+          python train.py \
+            --steps "$STEPS" \
+            --batch-size "$BATCH_SIZE" \
+            --threads 4 \
+            --resume 2>&1 | tee training.log
+
+      - name: Benchmark the trained model
+        run: python bench.py --steps 20
+
+      - name: Summarise training
+        if: always()
+        run: |
+          {
+            echo "## Mithra training run"
+            echo
+            echo '```'
+            grep -E "^(device|dataset|tokens|GPT)" training.log || true
+            echo '...'
+            tail -12 training.log | grep -E "step|val|loss|done|Mithra" || tail -12 training.log
+            echo '```'
+            echo
+            echo "Checkpoint: $(du -h checkpoints/model.pt 2>/dev/null | cut -f1 || echo 'missing')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload checkpoint artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mithra-checkpoint-${{ github.run_number }}
+          path: |
+            checkpoints/model.pt
+            checkpoints/tokenizer.json
+            checkpoints/config.json
+            training.log
+          retention-days: 30
+
+      # A release makes the model downloadable at a stable URL:
+      #   https://github.com/<owner>/<repo>/releases/latest/download/model.pt
+      - name: Publish checkpoint release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: model-${{ github.run_number }}
+          name: "Mithra model #${{ github.run_number }}"
+          body: |
+            Automatically trained on a GitHub Actions runner
+            (${{ github.repository }} @ `${{ github.sha }}`).
+
+            **Download & chat locally**
+
+            ```bash
+            mkdir -p checkpoints
+            curl -LO https://github.com/${{ github.repository }}/releases/download/model-${{ github.run_number }}/model.pt
+            curl -LO https://github.com/${{ github.repository }}/releases/download/model-${{ github.run_number }}/tokenizer.json
+            mv model.pt tokenizer.json checkpoints/
+            python app.py
+            ```
+          files: |
+            checkpoints/model.pt
+            checkpoints/tokenizer.json
+            checkpoints/config.json
+          fail_on_unmatched_files: true
