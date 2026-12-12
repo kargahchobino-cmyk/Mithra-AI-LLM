@@ -18,9 +18,9 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -45,9 +45,9 @@ jobs:
     name: Smoke-train + serve
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -64,16 +64,25 @@ jobs:
 
       - name: Start the web app and hit the API
         run: |
-          python app.py &
-          for i in $(seq 1 30); do
-            curl -sf http://127.0.0.1:8000/api/health && break || sleep 1
+          python app.py > server.log 2>&1 &
+          SERVER_PID=$!
+          ok=0
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:8000/api/health; then ok=1; break; fi
+            sleep 1
           done
+          if [ "$ok" != "1" ]; then echo "server failed to start"; cat server.log; kill $SERVER_PID || true; exit 1; fi
           curl -sf http://127.0.0.1:8000/ > /dev/null
           curl -sf -X POST http://127.0.0.1:8000/api/chat \
             -H 'Content-Type: application/json' \
             -d '{"message":"Hello","history":[]}' | tee /tmp/reply.json
           echo
           test -s /tmp/reply.json
+          kill $SERVER_PID || true
+
+      - name: Server log on failure
+        if: failure()
+        run: cat server.log || true
 
       - name: Upload trained checkpoint
         uses: actions/upload-artifact@v4

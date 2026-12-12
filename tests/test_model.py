@@ -102,3 +102,11 @@ def test_chat_format_roundtrip():
     hist = [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi"}]
     s = format_history(hist + [{"role": "user", "content": "Bye"}])
     assert "User: Hello" in s and "Mithra: Hi" in s and s.rstrip().endswith("Mithra:")
+
+
+def test_clean_strips_control_tokens_and_followup_turns():
+    from mithra.generate import _clean
+
+    assert _clean("hello\x02there") == "hellothere"
+    assert _clean("a fine answer\nUser: next question") == "a fine answer"
+    assert _clean("\x01\x02\x03") == "..."

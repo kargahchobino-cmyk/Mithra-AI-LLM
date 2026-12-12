@@ -9,7 +9,7 @@ import torch
 from mithra.model import GPT, GPTConfig
 from mithra.tokenizer import Tokenizer, format_history, format_prompt
 
-_JUNK = str.maketrans({"": "", "\x01": "", "\x02": "", "\x03": ""})
+_JUNK = str.maketrans({"\x01": "", "\x02": "", "\x03": ""})
 
 
 def load_model(ckpt_dir: str = "checkpoints", device: str | None = None):

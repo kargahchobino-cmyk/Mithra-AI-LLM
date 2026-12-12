@@ -5,6 +5,13 @@ description = "A GPT-style chat language model built from scratch"
 requires-python = ">=3.10"
 dependencies = ["torch>=2.0", "numpy>=1.24", "flask>=3.0"]
 
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["mithra"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
