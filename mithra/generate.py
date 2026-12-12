@@ -15,7 +15,14 @@ _JUNK = str.maketrans({"\x01": "", "\x02": "", "\x03": ""})
 def load_model(ckpt_dir: str = "checkpoints", device: str | None = None):
     """Load a trained checkpoint (model + tokenizer)."""
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-    ck = torch.load(os.path.join(ckpt_dir, "model.pt"), map_location=device, weights_only=False)
+    path = os.path.join(ckpt_dir, "model.pt")
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"No checkpoint at {path}.\n"
+            "Get a trained model with:  ./scripts/fetch_model.sh\n"
+            "Or train one yourself with:  python train.py --steps 4000"
+        )
+    ck = torch.load(path, map_location=device, weights_only=False)
     cfg = GPTConfig(**ck["cfg"])
     model = GPT(cfg).to(device)
     model.load_state_dict(ck["model"], strict=False)

@@ -73,6 +73,21 @@ make train           # 4000 steps
 make train-fast      # 100-step smoke test
 ```
 
+## Actions in action
+
+A real run on `ubuntu-latest` (`Train`, 4 vCPU / 16 GB):
+
+| | |
+|---|---|
+| Wall time | **21 min** (tests → train 4000 steps → benchmark → publish) |
+| Final val loss | **~1.3** (from 4.29 at init) |
+| Output | Release [`model-2`](https://github.com/kargahchobino-cmyk/Mithra-AI-LLM/releases) with `model.pt` + `tokenizer.json` |
+| Download | `./scripts/fetch_model.sh` |
+
+Locally on 2 vCPU the same run takes ~10 minutes of pure training at ~147 ms/step;
+the runner's 4 vCPU is what makes the *whole pipeline* (tests, train, benchmark,
+release) fit comfortably in one job.
+
 ## Workflows
 
 | Workflow | Trigger | What it does |
