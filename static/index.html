@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mithra — a chatbot built from scratch</title>
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#12151d; --panel2:#171b25; --line:#232a38;
+    --text:#e8ecf5; --muted:#8b93a7; --accent:#f0b429; --accent2:#e07b2a;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; background:radial-gradient(1200px 600px at 50% -10%,#1a2030 0%,var(--bg) 60%);
+    color:var(--text); font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  .app{width:100%; max-width:820px; height:min(88vh,900px); display:flex; flex-direction:column;
+    background:var(--panel); border:1px solid var(--line); border-radius:18px; overflow:hidden;
+    box-shadow:0 24px 80px rgba(0,0,0,.5)}
+  header{display:flex; align-items:center; gap:14px; padding:16px 20px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,var(--panel2),var(--panel))}
+  .logo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#1a1206; font-weight:800}
+  .title{font-weight:700; letter-spacing:.2px}
+  .sub{font-size:12px; color:var(--muted); margin-top:2px}
+  .status{margin-left:auto; font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#e5534b}
+  .dot.ok{background:#3fb950}
+  .chat{flex:1; overflow-y:auto; padding:22px; display:flex; flex-direction:column; gap:14px; scroll-behavior:smooth}
+  .msg{max-width:82%; padding:12px 16px; border-radius:14px; line-height:1.55; font-size:15px; white-space:pre-wrap; word-wrap:break-word}
+  .user{align-self:flex-end; background:linear-gradient(135deg,#2a3a63,#1f2b4a); border:1px solid #31456f; border-bottom-right-radius:4px}
+  .bot{align-self:flex-start; background:var(--panel2); border:1px solid var(--line); border-bottom-left-radius:4px; color:#dfe6f3}
+  .bot .who{font-size:11px; color:var(--accent); font-weight:700; letter-spacing:.6px; text-transform:uppercase; margin-bottom:6px}
+  .empty{margin:auto; text-align:center; color:var(--muted); max-width:420px}
+  .empty h2{color:var(--text); margin:0 0 8px; font-size:20px}
+  .chips{display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:18px}
+  .chip{background:var(--panel2); border:1px solid var(--line); color:var(--text); padding:8px 12px; border-radius:999px;
+    font-size:13px; cursor:pointer; transition:.15s}
+  .chip:hover{border-color:var(--accent); color:var(--accent)}
+  .composer{display:flex; gap:10px; padding:14px; border-top:1px solid var(--line); background:var(--panel2)}
+  textarea{flex:1; resize:none; height:48px; max-height:140px; background:var(--bg); color:var(--text);
+    border:1px solid var(--line); border-radius:12px; padding:13px 14px; font:inherit; outline:none}
+  textarea:focus{border-color:#3a4a6b}
+  button.send{width:48px; height:48px; border:none; border-radius:12px; cursor:pointer; font-size:18px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#1a1206; font-weight:900}
+  button.send:disabled{opacity:.5; cursor:not-allowed}
+  .typing{display:inline-flex; gap:4px; align-items:center}
+  .typing i{width:6px;height:6px;border-radius:50%;background:var(--muted); animation:blink 1.2s infinite}
+  .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+  .meta{font-size:11px; color:var(--muted); padding:8px 20px 0}
+  @media(max-width:600px){.app{height:96vh}.msg{max-width:90%}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">◈</div>
+    <div>
+      <div class="title">Mithra</div>
+      <div class="sub">a GPT transformer trained from scratch</div>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">connecting…</span></div>
+  </header>
+
+  <div class="chat" id="chat">
+    <div class="empty" id="empty">
+      <h2>Speak, and Mithra shall answer.</h2>
+      <p>A tiny language model — every attention head, every gradient, written from scratch. It has read only Shakespeare.</p>
+      <div class="chips">
+        <button class="chip">Who are you?</button>
+        <button class="chip">What is love?</button>
+        <button class="chip">Hello</button>
+        <button class="chip">Tell me a secret</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="meta" id="meta"></div>
+
+  <div class="composer">
+    <textarea id="input" placeholder="Message Mithra…" rows="1"></textarea>
+    <button class="send" id="send" title="Send">➤</button>
+  </div>
+</div>
+
+<script>
+const chat=document.getElementById('chat'), input=document.getElementById('input'),
+      sendBtn=document.getElementById('send'), empty=document.getElementById('empty'),
+      dot=document.getElementById('dot'), statusText=document.getElementById('statusText'),
+      meta=document.getElementById('meta');
+let history=[], busy=false;
+
+function addMsg(role,text){
+  if(empty) empty.style.display='none';
+  const d=document.createElement('div');
+  d.className='msg '+(role==='user'?'user':'bot');
+  if(role==='assistant'){ d.innerHTML='<div class="who">Mithra</div>'; d.appendChild(document.createTextNode(text)); }
+  else d.textContent=text;
+  chat.appendChild(d); chat.scrollTop=chat.scrollHeight; return d;
+}
+function typing(){
+  const d=document.createElement('div'); d.className='msg bot'; d.id='typing';
+  d.innerHTML='<div class="typing"><i></i><i></i><i></i></div>';
+  chat.appendChild(d); chat.scrollTop=chat.scrollHeight; return d;
+}
+async function checkHealth(){
+  try{
+    const r=await fetch('/api/health'); const j=await r.json();
+    if(j.ok){ dot.classList.add('ok'); statusText.textContent=j.params.toLocaleString()+' params';
+      meta.textContent='architecture: '+j.arch; }
+    else { statusText.textContent='model unavailable'; meta.textContent='Run: python train.py'; }
+  }catch(e){ statusText.textContent='offline'; }
+}
+async function send(){
+  const text=input.value.trim(); if(!text||busy) return;
+  busy=true; sendBtn.disabled=true; input.value=''; input.style.height='48px';
+  addMsg('user',text); history.push({role:'user',content:text});
+  const t=typing();
+  try{
+    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:text,history:history.slice(0,-1)})});
+    const j=await r.json(); t.remove();
+    if(j.error){ addMsg('assistant','(error) '+j.error); }
+    else { addMsg('assistant',j.reply); history.push({role:'assistant',content:j.reply}); }
+  }catch(e){ t.remove(); addMsg('assistant','(connection error)'); }
+  busy=false; sendBtn.disabled=false; input.focus();
+}
+sendBtn.onclick=send;
+input.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();} });
+input.addEventListener('input',()=>{ input.style.height='48px'; input.style.height=Math.min(input.scrollHeight,140)+'px'; });
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ input.value=c.textContent; send(); });
+checkHealth();
+</script>
+</body>
+</html>
